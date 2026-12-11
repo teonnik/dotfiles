@@ -306,7 +306,6 @@ require("blink.cmp").setup({
 -- syntax and navigation
 require("nvim-treesitter").install({
     "bash",
-    "diff",
     "markdown",
     "markdown_inline",
     "cpp",
@@ -330,7 +329,7 @@ vim.api.nvim_create_autocmd("FileType", {
 -- enable indentation (plugin-side)
 vim.api.nvim_create_autocmd("FileType", {
     callback = function()
-        vim.bo.indentexpr = "v:lua.require'nvim-treesitter'.indentexpr()"
+        vim.bo.indentexpr = require("nvim-treesitter").indentexpr
     end,
 })
 
@@ -344,12 +343,8 @@ local ts_move = require("nvim-treesitter-textobjects.move")
 for key, spec in pairs({
     ["af"] = { "@function.outer",  "TS: function" },
     ["if"] = { "@function.inner",  "TS: function body" },
-    ["ac"] = { "@class.outer",     "TS: class" },
-    ["ic"] = { "@class.inner",     "TS: class body" },
     ["aa"] = { "@parameter.outer", "TS: argument" },
     ["ia"] = { "@parameter.inner", "TS: argument" },
-    ["al"] = { "@loop.outer",      "TS: loop" },
-    ["il"] = { "@loop.inner",      "TS: loop body" },
 }) do
     vim.keymap.set({ "x", "o" }, key, function() ts_select.select_textobject(spec[1], "textobjects") end, { desc = spec[2] })
 end
@@ -365,23 +360,18 @@ for key, spec in pairs({
 end
 -- stylua: ignore end
 
--- language servers, after `blink.cmp` for `get_lsp_capabilities()`
-local capabilities = require("blink.cmp").get_lsp_capabilities()
-
+-- language servers, `blink.cmp` adds its completion capabilities to every
+-- server through `vim.lsp.config('*', ...)` in its plugin file
+--
 -- Per-project settings belong in a `.clangd` at the repo root, which is also a `root_marker`
-for _, server in ipairs({
+vim.lsp.enable({
     "clangd",
     "ty",
     "ruff",
     "rust_analyzer",
     "bashls",
     "lua_ls",
-}) do
-    vim.lsp.config(server, {
-        capabilities = capabilities,
-    })
-    vim.lsp.enable(server)
-end
+})
 
 -- debugging
 require("nvim-dap-virtual-text").setup({})
@@ -522,28 +512,20 @@ vim.api.nvim_create_autocmd("LspAttach", {
         local client = vim.lsp.get_client_by_id(args.data.client_id)
         if client ~= nil and client:supports_method("textDocument/foldingRange") then
             vim.wo.foldmethod = "expr"
-            vim.wo.foldexpr = "v:lua.vim.lsp.foldexpr()"
+            vim.wo.foldexpr = vim.lsp.foldexpr
+            vim.wo.foldtext = vim.lsp.foldtext -- highlighted collapsed text
         end
     end,
 })
 
--- highlight when yanking
-vim.api.nvim_create_autocmd("TextYankPost", {
+-- highlight yanked and put text
+vim.api.nvim_create_autocmd({ "TextYankPost", "TextPutPost" }, {
     callback = function()
-        vim.highlight.on_yank()
+        vim.hl.hl_op()
     end,
 })
 
 ------- COMMANDS
-
--- Nvim 0.13 ships `:packupdate` and `:packdel`, at which point these can go
-vim.api.nvim_create_user_command("PackUpdate", function()
-    vim.pack.update()
-end, { desc = "Pack: fetch updates and open the confirmation buffer" })
-
-vim.api.nvim_create_user_command("PackStatus", function()
-    vim.pack.update(nil, { offline = true })
-end, { desc = "Pack: list installed plugins without fetching" })
 
 vim.api.nvim_create_user_command("TNNCopyPath", function(opts)
     local expr = opts.args
